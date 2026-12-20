@@ -225,42 +225,79 @@ def render_live_second_trend(model_name, base_usd, fx_mult, active_code, active_
 
 st.markdown("""
 <style>
-    .stApp { background-color: #090d16; color: #e2e8f0; }
-    section[data-testid="stSidebar"] { background-color: #0f1624; border-right: 1px solid #1e293b; }
+    .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+        background-color: #090d16 !important;
+        color: #f8fafc !important;
+    }
+    section[data-testid="stSidebar"] {
+        background-color: #0f1624 !important;
+        border-right: 1px solid #1e293b !important;
+    }
+    section[data-testid="stSidebar"] * {
+        color: #f8fafc !important;
+    }
     .hero-banner {
         background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0c4a6e 100%);
         border: 1px solid #38bdf8;
         border-radius: 18px;
-        padding: 36px 32px;
-        margin-bottom: 24px;
+        padding: 28px 24px;
+        margin-bottom: 20px;
         box-shadow: 0 10px 35px rgba(56, 189, 248, 0.15);
     }
-    .hero-title { font-size: 2.3rem; font-weight: 800; color: #f8fafc; margin-bottom: 8px; }
-    .hero-sub { font-size: 1.05rem; color: #bae6fd; margin-bottom: 0; }
+    .hero-title { font-size: clamp(1.45rem, 3.5vw, 2.3rem); font-weight: 800; color: #f8fafc !important; margin-bottom: 8px; }
+    .hero-sub { font-size: clamp(0.92rem, 2vw, 1.05rem); color: #bae6fd !important; margin-bottom: 0; }
     .deco-card {
         background: linear-gradient(145deg, #111827, #0b1120);
         border: 1px solid #1e293b;
         border-radius: 14px;
-        padding: 22px;
+        padding: 20px;
         height: 100%;
+        margin-bottom: 12px;
         box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
     }
-    .deco-card h3 { color: #38bdf8; margin-top: 0; font-size: 1.2rem; }
+    .deco-card h3 { color: #38bdf8 !important; margin-top: 0; font-size: 1.15rem; }
+    .deco-card p { color: #e2e8f0 !important; }
+    div.stButton > button {
+        background-color: #161f33 !important;
+        color: #f8fafc !important;
+        border: 1px solid #38bdf8 !important;
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+        min-height: 44px !important;
+    }
+    div.stButton > button:hover, div.stButton > button:active {
+        background-color: #1e293b !important;
+        color: #38bdf8 !important;
+        border-color: #7dd3fc !important;
+    }
+    div.stButton > button p, div.stButton > button span {
+        color: #f8fafc !important;
+    }
+    div[data-baseweb="input"] > div, div[data-baseweb="select"] > div {
+        background-color: #111827 !important;
+        color: #f8fafc !important;
+        border-color: #334155 !important;
+    }
+    input {
+        color: #f8fafc !important;
+        -webkit-text-fill-color: #f8fafc !important;
+    }
     div[data-testid="stVerticalBlock"]:has(> div.element-container div#floating-fx-marker) {
         position: fixed !important;
-        bottom: 20px !important;
-        right: 20px !important;
-        width: 390px !important;
-        max-width: 92vw !important;
+        bottom: 14px !important;
+        right: 14px !important;
+        width: 370px !important;
+        max-width: calc(100vw - 28px) !important;
         z-index: 9999 !important;
         background: #161f33 !important;
         border: 1px solid #38bdf8 !important;
         border-radius: 14px !important;
-        padding: 14px 16px !important;
-        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.8) !important;
+        padding: 12px 14px !important;
+        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.85) !important;
     }
     #fx-drag-handle {
         cursor: move;
+        touch-action: none;
         user-select: none;
         background: #1e293b;
         border-radius: 8px;
@@ -269,7 +306,7 @@ st.markdown("""
         border: 1px solid #334155;
         font-weight: 600;
         font-size: 0.85rem;
-        color: #38bdf8;
+        color: #38bdf8 !important;
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -512,32 +549,38 @@ components.html("""
         let widget = marker.closest('div[data-testid="stVerticalBlock"]');
         if (!widget || handle.dataset.dragReady === '1') return;
         handle.dataset.dragReady = '1';
-        let isDragging = false;
-        let offsetX = 0;
-        let offsetY = 0;
-        handle.addEventListener('mousedown', function(e) {
+        let isDragging = false, offsetX = 0, offsetY = 0;
+
+        function startDrag(clientX, clientY) {
             isDragging = true;
             const rect = widget.getBoundingClientRect();
             widget.style.left = rect.left + 'px';
             widget.style.top = rect.top + 'px';
             widget.style.right = 'auto';
             widget.style.bottom = 'auto';
-            offsetX = e.clientX - rect.left;
-            offsetY = e.clientY - rect.top;
-            e.preventDefault();
-        });
-        parentDoc.addEventListener('mousemove', function(e) {
+            offsetX = clientX - rect.left;
+            offsetY = clientY - rect.top;
+        }
+
+        function moveDrag(clientX, clientY) {
             if (!isDragging) return;
-            let newLeft = e.clientX - offsetX;
-            let newTop = e.clientY - offsetY;
-            newLeft = Math.max(0, Math.min(window.parent.innerWidth - widget.offsetWidth, newLeft));
-            newTop = Math.max(0, Math.min(window.parent.innerHeight - widget.offsetHeight, newTop));
+            let newLeft = Math.max(4, Math.min(window.parent.innerWidth - widget.offsetWidth - 4, clientX - offsetX));
+            let newTop = Math.max(4, Math.min(window.parent.innerHeight - widget.offsetHeight - 4, clientY - offsetY));
             widget.style.left = newLeft + 'px';
             widget.style.top = newTop + 'px';
-        });
-        parentDoc.addEventListener('mouseup', function() {
-            isDragging = false;
-        });
+        }
+
+        handle.addEventListener('mousedown', function(e) { startDrag(e.clientX, e.clientY); e.preventDefault(); });
+        parentDoc.addEventListener('mousemove', function(e) { moveDrag(e.clientX, e.clientY); });
+        parentDoc.addEventListener('mouseup', function() { isDragging = false; });
+
+        handle.addEventListener('touchstart', function(e) {
+            if (e.touches.length === 1) { startDrag(e.touches[0].clientX, e.touches[0].clientY); }
+        }, {passive: true});
+        parentDoc.addEventListener('touchmove', function(e) {
+            if (isDragging && e.touches.length === 1) { moveDrag(e.touches[0].clientX, e.touches[0].clientY); }
+        }, {passive: true});
+        parentDoc.addEventListener('touchend', function() { isDragging = false; });
     }
     setInterval(attachDrag, 500);
 })();
