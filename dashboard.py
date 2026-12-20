@@ -2,6 +2,7 @@ import os
 import subprocess
 import sys
 import pandas as pd
+import plotly.express as px
 import requests
 import streamlit as st
 import streamlit.components.v1 as components
@@ -259,7 +260,7 @@ if page == "🏠 Home":
 
     col1, col2, col3 = st.columns(3)
     with col1:
-        st.markdown('<div class="deco-card"><h3>🔍 Zero-Clutter Part Lookup</h3><p>Nothing crowds your screen until you search. Click any hardware category below or type any exact model (like <b>RTX PRO 6000 Blackwell</b>, <b>RTX 5090</b>, or <b>Ryzen 9 9950X3D</b>) to inspect live prices.</p></div>', unsafe_allow_html=True)
+        st.markdown('<div class="deco-card"><h3>🔍 Zero-Clutter Part Lookup</h3><p>Nothing crowds your screen until you search. Click any hardware category below or type any exact model (like <b>RTX PRO 6000 Blackwell</b>, <b>RTX 5090</b>, or <b>Ryzen 9 9950X3D</b>) to inspect live prices and graphs.</p></div>', unsafe_allow_html=True)
     with col2:
         st.markdown('<div class="deco-card"><h3>🛠️ Smart PC Build Planner</h3><p>Enter any budget starting from <b>$800 USD</b>. Our builder selects compatible parts within <b>±$100 to $200</b> of your target—and automatically switches to <b>Integrated Graphics (iGPU)</b> if a dedicated GPU would blow your budget.</p></div>', unsafe_allow_html=True)
     with col3:
@@ -285,7 +286,7 @@ if page == "🏠 Home":
     m3.metric("Active Display Currency", f"{active_code} ({active_symbol.strip()})")
 elif page == "🔍 Component Search":
     st.markdown("# 🔍 Instant Component Price & Stock Lookup")
-    st.write("Type a component name, brand, or model number below. **Only matching parts will appear.**")
+    st.write("Type a component name, brand, or model number below. **Only matching parts and their price comparison graph will appear.**")
 
     query = st.text_input(
         "Search Hardware",
@@ -296,7 +297,7 @@ elif page == "🔍 Component Search":
     st.session_state.search_prefill = query
 
     if not query.strip():
-        st.info("👆 Start typing a component name above (or click any category button on the Home page) to view live prices and stock status.")
+        st.info("👆 Start typing a component name above (or click any category button on the Home page) to view live prices, stock status, and interactive graphs.")
     else:
         tokens = [t.strip() for t in query.strip().split() if t.strip()]
         mask = pd.Series([True] * len(df))
@@ -330,6 +331,16 @@ elif page == "🔍 Component Search":
                     )
                 }
             )
+            fig_search = px.bar(
+                matches.head(15),
+                x="Model",
+                y="Price",
+                color="Brand",
+                title=f"Price Comparison Graph ({active_code})",
+                template="plotly_dark"
+            )
+            fig_search.update_layout(paper_bgcolor="#0b1120", plot_bgcolor="#0b1120", height=380)
+            st.plotly_chart(fig_search, use_container_width=True)
 
 elif page == "🛠️ PC Build Recommender ($800+)":
     st.markdown("# 🛠️ Custom PC Build Recommender")
@@ -377,6 +388,16 @@ elif page == "🛠️ PC Build Recommender ($800+)":
                 )
             }
         )
+        fig_build = px.pie(
+            build_df[build_df["Price_USD"] > 0],
+            names="SubType",
+            values="Converted_Price",
+            hole=0.5,
+            title=f"PC Build Cost Breakdown Graph ({active_code})",
+            template="plotly_dark"
+        )
+        fig_build.update_layout(paper_bgcolor="#0b1120", plot_bgcolor="#0b1120", height=380)
+        st.plotly_chart(fig_build, use_container_width=True)
 
 floating_box = st.container()
 with floating_box:
