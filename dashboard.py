@@ -11,10 +11,13 @@ import streamlit.components.v1 as components
 
 st.set_page_config(
     page_title="SiliconDock & Component Tracker",
-    page_icon="🖥️",
+    page_icon="logo.png",
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+st.logo("logo.png")
+
 
 CURRENCY_INFO = {
     "USD": ("$", "US Dollar"),
