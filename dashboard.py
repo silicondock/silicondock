@@ -81,6 +81,8 @@ if "trend_active" not in st.session_state:
     st.session_state.trend_active = False
 if "trend_history" not in st.session_state:
     st.session_state.trend_history = {}
+if "selected_model" not in st.session_state:
+    st.session_state.selected_model = ""
 
 def swap_currencies():
     old_from = st.session_state.conv_from
@@ -353,7 +355,7 @@ if page == "🏠 Home":
 
     col1, col2, col3 = st.columns(3)
     with col1:
-        st.markdown('<div class="deco-card"><h3>🔍 Zero-Clutter Part Lookup</h3><p>Click any hardware category below or type any model (like <b>RTX PRO 6000 Blackwell</b> or <b>RTX 5090</b>) and click <b>📈 See Trend</b> right beside it to monitor every second live.</p></div>', unsafe_allow_html=True)
+        st.markdown('<div class="deco-card"><h3>🔍 Zero-Clutter Part Lookup</h3><p>Click any hardware category below or type any model (like <b>RTX PRO 6000 Blackwell</b> or <b>RTX 5090</b>), then click any component name to open its full spec image and live 1-second trend.</p></div>', unsafe_allow_html=True)
     with col2:
         st.markdown('<div class="deco-card"><h3>🛠️ Smart PC Build Planner</h3><p>Enter any budget starting from <b>$800 USD</b>. Our builder selects compatible parts within <b>±$100 to $200</b> of your target—and automatically switches to <b>Integrated Graphics (iGPU)</b> if needed.</p></div>', unsafe_allow_html=True)
     with col3:
@@ -380,7 +382,7 @@ if page == "🏠 Home":
 
 elif page == "🔍 Component Search":
     st.markdown("# 🔍 Instant Component Price & Stock Lookup")
-    st.write("Type a component name below, then click **📈 See Trend** beside it to monitor live 1-second price telemetry since you opened SiliconDock.")
+    st.write("Type a component name below, or click any matching component name to open its full image, specs, and live 1-second trend page.")
 
     s_col, t_col = st.columns([3.2, 1.3])
     with s_col:
@@ -416,26 +418,20 @@ elif page == "🔍 Component Search":
         render_live_second_trend(selected_trend_model, float(row_match["Price_USD"]), fx_multiplier, active_code, active_symbol)
         st.markdown("---")
     if not query.strip():
-        st.info("👆 Start typing a component name above (or click any category button on the Home page) to view live prices and stock status.")
+        st.info("👆 Start typing a component name above (or click any category button on the Home page) to view live prices and clickable component cards.")
     elif matches.empty:
         st.warning(f"No components matched '{query}'. Try a shorter keyword like `RTX 6000`, `Blackwell`, `RTX 5090`, `Ryzen`, `Intel`, `SSD`, or `Cooler`.")
     else:
         matches["Price"] = (matches["Price_USD"] * fx_multiplier).round(2)
-        st.success(f"Found **{len(matches)}** matching component(s) in **{active_code}**:")
-        show_df = matches[["Category", "SubType", "Brand", "Model", "Price", "Stock"]].rename(
-            columns={"SubType": "Type", "Price": f"Price ({active_code})"}
-        )
-        st.dataframe(
-            show_df,
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                f"Price ({active_code})": st.column_config.NumberColumn(
-                    f"Price ({active_code})",
-                    format=f"{active_symbol}%.2f"
-                )
-            }
-        )
+        st.success(f"Found **{len(matches)}** matching component(s) in **{active_code}** — click any component below to view its full image & live trend:")
+
+        for idx, r_item in matches.iterrows():
+            btn_text = f"🔍 {r_item['Model']}  |  {r_item['Brand']}  |  {active_symbol}{r_item['Price']:,.2f}  ({r_item['Stock']})"
+            if st.button(btn_text, key=f"open_part_{idx}", use_container_width=True):
+                st.session_state.selected_model = r_item["Model"]
+                st.switch_page("pages/1_Component_Inspector.py")
+
+        st.markdown("---")
         fig_search = px.bar(
             matches.head(15),
             x="Model",
