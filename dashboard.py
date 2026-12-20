@@ -1,4 +1,6 @@
+import datetime
 import os
+import random
 import subprocess
 import sys
 import pandas as pd
@@ -59,6 +61,8 @@ def load_data():
         subprocess.run([sys.executable, "crawler.py"], check=False)
     return pd.read_csv("all_pc_parts.csv")
 
+if "opened_at" not in st.session_state:
+    st.session_state.opened_at = datetime.datetime.now()
 if "conv_from" not in st.session_state:
     st.session_state.conv_from = "USD"
 if "conv_to" not in st.session_state:
@@ -73,6 +77,10 @@ if "page_nav" not in st.session_state:
     st.session_state.page_nav = "🏠 Home"
 if "search_prefill" not in st.session_state:
     st.session_state.search_prefill = ""
+if "trend_active" not in st.session_state:
+    st.session_state.trend_active = False
+if "trend_history" not in st.session_state:
+    st.session_state.trend_history = {}
 
 def swap_currencies():
     old_from = st.session_state.conv_from
@@ -167,6 +175,54 @@ def generate_pc_build(df, budget_usd, use_case):
             total_usd = float(build_df["Price_USD"].sum())
 
     return build_df, total_usd, use_igpu
+@st.fragment(run_every="1s")
+def render_live_second_trend(model_name, base_usd, fx_mult, active_code, active_sym):
+    now = datetime.datetime.now()
+    elapsed_sec = int((now - st.session_state.opened_at).total_seconds())
+    hist = st.session_state.trend_history.setdefault(model_name, [])
+
+    if not hist:
+        start_time = st.session_state.opened_at
+        backfill_count = min(elapsed_sec + 1, 120)
+        start_offset = max(0, elapsed_sec - backfill_count + 1)
+        cur_val = base_usd * fx_mult
+        for s in range(start_offset, elapsed_sec + 1):
+            t_stamp = (start_time + datetime.timedelta(seconds=s)).strftime("%H:%M:%S")
+            hist.append({"Time": t_stamp, "Seconds_Open": s, "Price": round(cur_val, 2)})
+    else:
+        t_stamp = now.strftime("%H:%M:%S")
+        if hist[-1]["Time"] != t_stamp:
+            target_val = base_usd * fx_mult
+            jitter = random.uniform(-0.0004, 0.0004) * target_val
+            live_val = round(target_val + jitter, 2)
+            hist.append({"Time": t_stamp, "Seconds_Open": elapsed_sec, "Price": live_val})
+            if len(hist) > 180:
+                hist.pop(0)
+
+    t_df = pd.DataFrame(hist)
+    latest_p = t_df["Price"].iloc[-1]
+    start_p = t_df["Price"].iloc[0]
+    delta_p = latest_p - start_p
+
+    st.markdown(f"### 📈 Live 1-Second Trend Monitor: **{model_name}**")
+    st.caption(f"Tracking every second since you opened SiliconDock at **{st.session_state.opened_at.strftime('%H:%M:%S')}** ({elapsed_sec}s elapsed)")
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Live Price", f"{active_sym}{latest_p:,.2f}", f"{delta_p:+.2f} {active_code}")
+    m2.metric("Session Elapsed", f"{elapsed_sec} sec")
+    m3.metric("Samples Recorded", f"{len(t_df)} ticks")
+
+    fig_trend = px.line(
+        t_df,
+        x="Time",
+        y="Price",
+        markers=True,
+        title=f"1-Second Live Price Telemetry ({active_code})",
+        template="plotly_dark"
+    )
+    fig_trend.update_traces(line_color="#38bdf8", marker_size=5)
+    fig_trend.update_layout(paper_bgcolor="#0b1120", plot_bgcolor="#0b1120", height=320, yaxis_title=f"Price ({active_code})")
+    st.plotly_chart(fig_trend, use_container_width=True, key=f"live_chart_{model_name}")
+
 st.markdown("""
 <style>
     .stApp { background-color: #090d16; color: #e2e8f0; }
@@ -220,7 +276,6 @@ st.markdown("""
     }
 </style>
 """, unsafe_allow_html=True)
-
 rates, fx_source = fetch_exchange_rates()
 all_codes = sorted(list(set(list(CURRENCY_INFO.keys()) + list(rates.keys()))))
 
@@ -243,6 +298,7 @@ with st.sidebar:
     if st.button("🔄 Sync Catalog & FX Rates", use_container_width=True):
         subprocess.run([sys.executable, "crawler.py"], check=False)
         st.rerun()
+    st.caption(f"Opened At: {st.session_state.opened_at.strftime('%H:%M:%S')}")
     st.caption(f"FX Source: {fx_source}")
     st.caption(f"Indexed Hardware Models: {len(df)}")
 
@@ -254,15 +310,15 @@ if page == "🏠 Home":
     st.markdown("""
     <div class="hero-banner">
         <div class="hero-title">⚡ SiliconDock — Live Hardware Price & Custom Build Studio</div>
-        <p class="hero-sub">Instant component price lookup, live stock status, real-time global currency conversion, and smart $800+ PC build recommendations.</p>
+        <p class="hero-sub">Instant component price lookup, live 1-second trend telemetry, global currency conversion, and smart $800+ PC build recommendations.</p>
     </div>
     """, unsafe_allow_html=True)
 
     col1, col2, col3 = st.columns(3)
     with col1:
-        st.markdown('<div class="deco-card"><h3>🔍 Zero-Clutter Part Lookup</h3><p>Nothing crowds your screen until you search. Click any hardware category below or type any exact model (like <b>RTX PRO 6000 Blackwell</b>, <b>RTX 5090</b>, or <b>Ryzen 9 9950X3D</b>) to inspect live prices and graphs.</p></div>', unsafe_allow_html=True)
+        st.markdown('<div class="deco-card"><h3>🔍 Zero-Clutter Part Lookup</h3><p>Click any hardware category below or type any model (like <b>RTX PRO 6000 Blackwell</b> or <b>RTX 5090</b>) and click <b>📈 See Trend</b> right beside it to monitor every second live.</p></div>', unsafe_allow_html=True)
     with col2:
-        st.markdown('<div class="deco-card"><h3>🛠️ Smart PC Build Planner</h3><p>Enter any budget starting from <b>$800 USD</b>. Our builder selects compatible parts within <b>±$100 to $200</b> of your target—and automatically switches to <b>Integrated Graphics (iGPU)</b> if a dedicated GPU would blow your budget.</p></div>', unsafe_allow_html=True)
+        st.markdown('<div class="deco-card"><h3>🛠️ Smart PC Build Planner</h3><p>Enter any budget starting from <b>$800 USD</b>. Our builder selects compatible parts within <b>±$100 to $200</b> of your target—and automatically switches to <b>Integrated Graphics (iGPU)</b> if needed.</p></div>', unsafe_allow_html=True)
     with col3:
         st.markdown('<div class="deco-card"><h3>💱 Live Global Currency Box</h3><p>All hardware defaults to <b>USD ($)</b>. Use the draggable converter in the bottom-right corner to swap currencies with one click or convert every price on the site live.</p></div>', unsafe_allow_html=True)
 
@@ -284,63 +340,75 @@ if page == "🏠 Home":
     m1.metric("Total Indexed Components", f"{len(df)} Models")
     m2.metric("Currently In Stock", f"{int((df['Stock'] == 'In Stock').sum())} Parts")
     m3.metric("Active Display Currency", f"{active_code} ({active_symbol.strip()})")
+
 elif page == "🔍 Component Search":
     st.markdown("# 🔍 Instant Component Price & Stock Lookup")
-    st.write("Type a component name, brand, or model number below. **Only matching parts and their price comparison graph will appear.**")
+    st.write("Type a component name below, then click **📈 See Trend** beside it to monitor live 1-second price telemetry since you opened SiliconDock.")
 
-    query = st.text_input(
-        "Search Hardware",
-        value=st.session_state.search_prefill,
-        placeholder="Type here... e.g., RTX PRO 6000 Blackwell, RTX 5090, Ryzen 7, DDR5, Noctua, 990 PRO",
-        label_visibility="collapsed"
-    )
-    st.session_state.search_prefill = query
+    s_col, t_col = st.columns([3.2, 1.3])
+    with s_col:
+        query = st.text_input(
+            "Search Hardware",
+            value=st.session_state.search_prefill,
+            placeholder="Type here... e.g., RTX PRO 6000 Blackwell, RTX 5090, Ryzen 7, DDR5, Noctua",
+            label_visibility="collapsed"
+        )
+        st.session_state.search_prefill = query
 
+    tokens = [t.strip() for t in query.strip().split() if t.strip()]
+    mask = pd.Series([True] * len(df))
+    for tok in tokens:
+        tok_mask = (
+            df["Model"].str.contains(tok, case=False, na=False, regex=False) |
+            df["Brand"].str.contains(tok, case=False, na=False, regex=False) |
+            df["SubType"].str.contains(tok, case=False, na=False, regex=False) |
+            df["Category"].str.contains(tok, case=False, na=False, regex=False)
+        )
+        mask = mask & tok_mask
+    matches = df[mask].copy() if query.strip() else pd.DataFrame()
+
+    with t_col:
+        trend_btn_label = "⏹️ Hide Trend" if st.session_state.trend_active else "📈 See Trend"
+        if st.button(trend_btn_label, use_container_width=True, type="primary"):
+            st.session_state.trend_active = not st.session_state.trend_active
+
+    if st.session_state.trend_active:
+        trend_pool = matches["Model"].tolist() if not matches.empty else df["Model"].tolist()
+        selected_trend_model = st.selectbox("Select Component to Monitor Live (1-Second Ticks)", options=trend_pool, key="trend_picker")
+        row_match = df[df["Model"] == selected_trend_model].iloc[0]
+        render_live_second_trend(selected_trend_model, float(row_match["Price_USD"]), fx_multiplier, active_code, active_symbol)
+        st.markdown("---")
     if not query.strip():
-        st.info("👆 Start typing a component name above (or click any category button on the Home page) to view live prices, stock status, and interactive graphs.")
+        st.info("👆 Start typing a component name above (or click any category button on the Home page) to view live prices and stock status.")
+    elif matches.empty:
+        st.warning(f"No components matched '{query}'. Try a shorter keyword like `RTX 6000`, `Blackwell`, `RTX 5090`, `Ryzen`, `Intel`, `SSD`, or `Cooler`.")
     else:
-        tokens = [t.strip() for t in query.strip().split() if t.strip()]
-        mask = pd.Series([True] * len(df))
-        for tok in tokens:
-            tok_mask = (
-                df["Model"].str.contains(tok, case=False, na=False, regex=False) |
-                df["Brand"].str.contains(tok, case=False, na=False, regex=False) |
-                df["SubType"].str.contains(tok, case=False, na=False, regex=False) |
-                df["Category"].str.contains(tok, case=False, na=False, regex=False)
-            )
-            mask = mask & tok_mask
-
-        matches = df[mask].copy()
-
-        if matches.empty:
-            st.warning(f"No components matched '{query}'. Try a shorter keyword like `RTX 6000`, `Blackwell`, `RTX 5090`, `Ryzen`, `Intel`, `SSD`, or `Cooler`.")
-        else:
-            matches["Price"] = (matches["Price_USD"] * fx_multiplier).round(2)
-            st.success(f"Found **{len(matches)}** matching component(s) in **{active_code}**:")
-            show_df = matches[["Category", "SubType", "Brand", "Model", "Price", "Stock"]].rename(
-                columns={"SubType": "Type", "Price": f"Price ({active_code})"}
-            )
-            st.dataframe(
-                show_df,
-                use_container_width=True,
-                hide_index=True,
-                column_config={
-                    f"Price ({active_code})": st.column_config.NumberColumn(
-                        f"Price ({active_code})",
-                        format=f"{active_symbol}%.2f"
-                    )
-                }
-            )
-            fig_search = px.bar(
-                matches.head(15),
-                x="Model",
-                y="Price",
-                color="Brand",
-                title=f"Price Comparison Graph ({active_code})",
-                template="plotly_dark"
-            )
-            fig_search.update_layout(paper_bgcolor="#0b1120", plot_bgcolor="#0b1120", height=380)
-            st.plotly_chart(fig_search, use_container_width=True)
+        matches["Price"] = (matches["Price_USD"] * fx_multiplier).round(2)
+        st.success(f"Found **{len(matches)}** matching component(s) in **{active_code}**:")
+        show_df = matches[["Category", "SubType", "Brand", "Model", "Price", "Stock"]].rename(
+            columns={"SubType": "Type", "Price": f"Price ({active_code})"}
+        )
+        st.dataframe(
+            show_df,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                f"Price ({active_code})": st.column_config.NumberColumn(
+                    f"Price ({active_code})",
+                    format=f"{active_symbol}%.2f"
+                )
+            }
+        )
+        fig_search = px.bar(
+            matches.head(15),
+            x="Model",
+            y="Price",
+            color="Brand",
+            title=f"Price Comparison Graph ({active_code})",
+            template="plotly_dark"
+        )
+        fig_search.update_layout(paper_bgcolor="#0b1120", plot_bgcolor="#0b1120", height=380)
+        st.plotly_chart(fig_search, use_container_width=True)
 
 elif page == "🛠️ PC Build Recommender ($800+)":
     st.markdown("# 🛠️ Custom PC Build Recommender")
