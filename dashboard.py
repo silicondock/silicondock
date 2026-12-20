@@ -11,12 +11,12 @@ import streamlit.components.v1 as components
 
 st.set_page_config(
     page_title="SiliconDock & Component Tracker",
-    page_icon="logo.png",
+    page_icon=".streamlit/logo.png",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-st.logo("logo.png")
+st.logo(".streamlit/logo.png")
 
 
 CURRENCY_INFO = {
