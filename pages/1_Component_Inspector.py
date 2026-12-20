@@ -103,8 +103,6 @@ with col_info:
         <p><b>Last Updated:</b> {row['Last_Updated']}</p>
     </div>
     """, unsafe_allow_html=True)
-    q_url = "https://" + "https://google.com" + urllib.parse.quote_plus(str(row["Model"]))
-    st.link_button("🖼️ View Real Product Photos on Google Images", q_url, use_container_width=True)
 
 st.markdown("---")
 
