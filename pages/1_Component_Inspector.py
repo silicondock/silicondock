@@ -5,31 +5,21 @@ import pandas as pd
 import plotly.express as px
 import requests
 import streamlit as st
-from part_images import get_component_image_uri
+from part_images import get_component_svg
 
 st.set_page_config(
-    page_title="Component Inspector | SiliconDock",
+    page_title="Component Details | SiliconDock",
     page_icon="🔍",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
 CURRENCY_INFO = {
-    "USD": ("$", "US Dollar"),
-    "INR": ("₹", "Indian Rupee"),
-    "EUR": ("€", "Euro"),
-    "GBP": ("£", "British Pound"),
-    "JPY": ("¥", "Japanese Yen"),
-    "AED": ("AED ", "UAE Dirham"),
-    "AUD": ("A$", "Australian Dollar"),
-    "CAD": ("C$", "Canadian Dollar"),
-    "SGD": ("S$", "Singapore Dollar"),
-    "KRW": ("₩", "South Korean Won"),
-    "CNY": ("¥", "Chinese Yuan"),
-    "CHF": ("CHF ", "Swiss Franc"),
-    "SAR": ("SAR ", "Saudi Riyal"),
-    "BRL": ("R$", "Brazilian Real"),
-    "MXN": ("Mex$", "Mexican Peso")
+    "USD": ("$", "US Dollar"), "INR": ("₹", "Indian Rupee"), "EUR": ("€", "Euro"),
+    "GBP": ("£", "British Pound"), "JPY": ("¥", "Japanese Yen"), "AED": ("AED ", "UAE Dirham"),
+    "AUD": ("A$", "Australian Dollar"), "CAD": ("C$", "Canadian Dollar"), "SGD": ("S$", "Singapore Dollar"),
+    "KRW": ("₩", "South Korean Won"), "CNY": ("¥", "Chinese Yuan"), "CHF": ("CHF ", "Swiss Franc"),
+    "SAR": ("SAR ", "Saudi Riyal"), "BRL": ("R$", "Brazilian Real"), "MXN": ("Mex$", "Mexican Peso")
 }
 
 FALLBACK_RATES = {
@@ -63,13 +53,7 @@ st.markdown("""
         font-weight: 700 !important;
         min-height: 44px !important;
     }
-    div.stButton > button:hover {
-        background-color: #1e293b !important;
-        color: #38bdf8 !important;
-    }
-    div.stButton > button p {
-        color: #f8fafc !important;
-    }
+    div.stButton > button p { color: #f8fafc !important; }
     .spec-box {
         background: #111827;
         border: 1px solid #1e293b;
@@ -84,10 +68,9 @@ if "opened_at" not in st.session_state:
     st.session_state.opened_at = datetime.datetime.now()
 if "trend_history" not in st.session_state:
     st.session_state.trend_history = {}
-top_left, top_right = st.columns([1.4, 4.6])
-with top_left:
-    if st.button("← Back", use_container_width=True):
-        st.switch_page("dashboard.py")
+
+if st.button("← Back"):
+    st.switch_page("dashboard.py")
 
 df = pd.read_csv("all_pc_parts.csv")
 rates = fetch_rates()
@@ -96,40 +79,31 @@ active_code = st.session_state.get("conv_to", "USD") if st.session_state.get("ap
 active_sym = CURRENCY_INFO.get(active_code, (active_code + " ", active_code))[0]
 fx_mult = float(rates.get(active_code, 1.0))
 
-all_models = df["Model"].tolist()
-default_idx = 0
-prefill = st.session_state.get("search_prefill", "").strip()
-if prefill:
-    matches = df[df["Model"].str.contains(prefill, case=False, na=False, regex=False) | df["SubType"].str.contains(prefill, case=False, na=False, regex=False)]
-    if not matches.empty:
-        first_model = matches["Model"].iloc[0]
-        if first_model in all_models:
-            default_idx = all_models.index(first_model)
+chosen = st.session_state.get("selected_model", df["Model"].iloc[0])
+if chosen not in df["Model"].values:
+    chosen = df["Model"].iloc[0]
 
-with top_right:
-    selected_model = st.selectbox("Select Component to Inspect", options=all_models, index=default_idx, label_visibility="collapsed")
-
-row = df[df["Model"] == selected_model].iloc[0]
+row = df[df["Model"] == chosen].iloc[0]
 price_converted = round(float(row["Price_USD"]) * fx_mult, 2)
 price_str = f"{active_sym}{price_converted:,.2f} ({active_code})"
-img_uri = get_component_image_uri(row["Brand"], row["SubType"], row["Model"], price_str, row["Stock"])
+svg_html = get_component_svg(row["Brand"], row["SubType"], row["Model"], price_str, row["Stock"])
 
 col_img, col_info = st.columns([1.25, 1])
 with col_img:
-    st.image(img_uri, use_container_width=True)
+    st.markdown(svg_html, unsafe_allow_html=True)
 
 with col_info:
     st.markdown(f"""
     <div class="spec-box">
         <h2 style="color:#38bdf8; margin-top:0;">{row['Model']}</h2>
         <p><b>Category:</b> {row['Category']} ({row['SubType']})</p>
-        <p><b>Manufacturer / Brand:</b> {row['Brand']}</p>
+        <p><b>Manufacturer:</b> {row['Brand']}</p>
         <p><b>Live Price:</b> <span style="color:#4ade80; font-size:1.3rem; font-weight:700;">{price_str}</span></p>
-        <p><b>Availability:</b> {row['Stock']}</p>
-        <p><b>Last Catalog Sync:</b> {row['Last_Updated']}</p>
+        <p><b>Stock Status:</b> {row['Stock']}</p>
+        <p><b>Last Updated:</b> {row['Last_Updated']}</p>
     </div>
     """, unsafe_allow_html=True)
-    q_url = "https://google.com" + urllib.parse.quote_plus(str(row["Model"]))
+    q_url = "https://" + "https://google.com" + urllib.parse.quote_plus(str(row["Model"]))
     st.link_button("🖼️ View Real Product Photos on Google Images", q_url, use_container_width=True)
 
 st.markdown("---")
@@ -163,4 +137,4 @@ def live_inspector_trend(model_name, base_usd):
     fig.update_layout(paper_bgcolor="#0b1120", plot_bgcolor="#0b1120", height=320, yaxis_title=f"Price ({active_code})")
     st.plotly_chart(fig, use_container_width=True, key=f"insp_chart_{model_name}")
 
-live_inspector_trend(selected_model, float(row["Price_USD"]))
+live_inspector_trend(chosen, float(row["Price_USD"]))
